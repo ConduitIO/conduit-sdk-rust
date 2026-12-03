@@ -1,0 +1,15 @@
+[package]
+name = "codegen"
+description = "Regenerates crates/conduit-protocol/src/gen from the pinned sources in proto/."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+protox = "0.10"
+tonic-prost-build = "0.14"
+
+[lints]
+workspace = true
