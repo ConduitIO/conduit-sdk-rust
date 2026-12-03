@@ -1,0 +1,36 @@
+[package]
+name = "conduit-connector-sdk"
+description = "Build Conduit source and destination connectors in Rust (connector protocol v3)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish.workspace = true
+keywords = ["conduit", "connector", "cdc", "streaming", "opencdc"]
+categories = ["network-programming"]
+
+[dependencies]
+conduit-protocol = { workspace = true, features = ["grpc"] }
+conduit-opencdc.workspace = true
+conduit-sdk-macros.workspace = true
+tonic = { workspace = true, features = ["transport", "codegen", "router", "server"] }
+tonic-health.workspace = true
+tonic-types.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time", "io-std"] }
+tokio-stream = { workspace = true, features = ["net"] }
+tokio-util.workspace = true
+futures-util = { workspace = true, features = ["std"] }
+tracing.workspace = true
+tracing-subscriber = { workspace = true, features = ["registry", "std"] }
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,64 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/conduit-protocol",
+    "crates/conduit-opencdc",
+    "crates/conduit-sdk-macros",
+    "crates/conduit-connector-sdk",
+    "examples/generator-source",
+    "examples/file-destination",
+    "tools/codegen",
+]
+
+[workspace.package]
+# One version for every crate in the workspace (design §7).
+version = "0.1.0"
+edition = "2024"
+# MSRV: latest stable minus two, raised only in a minor (`0.y`) release.
+rust-version = "1.98"
+license = "Apache-2.0"
+repository = "https://github.com/ConduitIO/conduit-sdk-rust"
+homepage = "https://conduit.io"
+authors = ["Meroxa, Inc. and the Conduit contributors"]
+# Nothing is published from this repository until a maintainer approves the
+# first release. Flip this per crate in the release PR, not before.
+publish = false
+
+[workspace.dependencies]
+conduit-protocol = { path = "crates/conduit-protocol", version = "0.1.0", default-features = false }
+conduit-opencdc = { path = "crates/conduit-opencdc", version = "0.1.0" }
+conduit-sdk-macros = { path = "crates/conduit-sdk-macros", version = "0.1.0" }
+conduit-connector-sdk = { path = "crates/conduit-connector-sdk", version = "0.1.0" }
+
+prost = "0.14"
+prost-types = "0.14"
+tonic = { version = "0.14", default-features = false }
+tonic-prost = "0.14"
+tonic-health = "0.14"
+tonic-types = "0.14"
+tokio = "1.45"
+tokio-stream = "0.1"
+tokio-util = "0.7"
+futures-util = { version = "0.3", default-features = false }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false }
+serde_json = "1"
+thiserror = "2"
+syn = "2"
+quote = "1"
+proc-macro2 = "1"
+proptest = "1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+unwrap_used = "warn"
+
+[profile.release]
+# Connectors keep unwinding: a panic in connector code becomes a coded
+# plugin.panic status (see conduit-connector-sdk), not a dead process.
+panic = "unwind"

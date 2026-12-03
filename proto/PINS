@@ -1,0 +1,11 @@
+# Pinned protobuf sources. One line per file: <repository> <tag> <path in repository>.
+# proto/fetch.sh downloads each file from that tag into proto/<repository>/<path relative to the repo's proto root>.
+# Change a tag here, run `./proto/fetch.sh && cargo run -p codegen`, and commit both the .proto and the generated code.
+ConduitIO/conduit-connector-protocol v0.12.1 proto/connector/v3/source.proto
+ConduitIO/conduit-connector-protocol v0.12.1 proto/connector/v3/destination.proto
+ConduitIO/conduit-connector-protocol v0.12.1 proto/connector/v3/specifier.proto
+ConduitIO/conduit-commons v0.13.1 proto/opencdc/v2/opencdc.proto
+ConduitIO/conduit-commons v0.13.1 proto/config/v1/parameter.proto
+hashicorp/go-plugin v1.8.0 internal/plugin/grpc_controller.proto
+hashicorp/go-plugin v1.8.0 internal/plugin/grpc_broker.proto
+hashicorp/go-plugin v1.8.0 internal/plugin/grpc_stdio.proto

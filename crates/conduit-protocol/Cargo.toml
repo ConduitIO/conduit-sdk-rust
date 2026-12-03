@@ -1,0 +1,26 @@
+[package]
+name = "conduit-protocol"
+description = "Generated protobuf and gRPC code for the Conduit connector protocol v3 (internal to the Conduit Rust SDK)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[features]
+default = ["grpc"]
+# tonic clients and servers. Off, the crate is message types only and builds
+# for wasm32-wasip1.
+grpc = ["dep:tonic", "dep:tonic-prost"]
+
+[dependencies]
+prost.workspace = true
+prost-types.workspace = true
+tonic = { workspace = true, optional = true, features = ["codegen", "transport"] }
+tonic-prost = { workspace = true, optional = true }
+
+[lints]
+workspace = true

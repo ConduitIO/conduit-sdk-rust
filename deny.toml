@@ -1,0 +1,41 @@
+# cargo-deny: advisories, licences, bans and sources, on every PR.
+#
+# This is the Rust equivalent of the engine's govulncheck gate and works as a
+# ratchet: the `ignore` list below is the baseline of known advisories. A PR
+# that brings in a new advisory fails. An entry is added only with a written
+# justification and a tracking issue, and removed as soon as it is fixed.
+
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+yanked = "deny"
+# Baseline: empty at introduction (2026-12-03).
+ignore = []
+
+[licenses]
+version = 2
+confidence-threshold = 0.93
+# Permissive licences compatible with distributing Apache-2.0 crates.
+allow = [
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Zlib",
+]
+
+[bans]
+# Duplicate versions are reported, not failed: tonic and prost pull several
+# majors of small crates (syn, itertools) that no crate here can align.
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

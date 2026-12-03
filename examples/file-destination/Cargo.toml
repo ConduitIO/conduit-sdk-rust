@@ -1,0 +1,20 @@
+[package]
+name = "conduit-connector-file-destination-example"
+description = "Example: a Conduit destination that appends records as JSON lines and syncs before acknowledging."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "file-destination"
+path = "src/main.rs"
+
+[dependencies]
+conduit-connector-sdk.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,19 @@
+[package]
+name = "conduit-connector-generator-source-example"
+description = "Example: a Conduit source that generates numbered records and resumes from Conduit's position."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "generator-source"
+path = "src/main.rs"
+
+[dependencies]
+conduit-connector-sdk.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true
