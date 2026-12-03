@@ -1,0 +1,151 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Least privilege: every job only reads the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The stable toolchain lints and tests run on. Pinned so a new clippy lint
+  # does not fail unrelated PRs; bump it in its own PR.
+  RUST_STABLE: "1.100.1"
+  # MSRV: latest stable minus two. Raised only in a minor (0.y) release.
+  RUST_MSRV: "1.98"
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  fmt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install "$RUST_STABLE" --profile minimal -c rustfmt && rustup default "$RUST_STABLE"
+      - run: cargo fmt --all --check
+
+  clippy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install "$RUST_STABLE" --profile minimal -c clippy && rustup default "$RUST_STABLE"
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install "$RUST_STABLE" --profile minimal && rustup default "$RUST_STABLE"
+      - run: cargo test --workspace --locked
+      - run: cargo test --workspace --doc --locked
+
+  # Windows release binaries are planned (design §6); the non-unix signal path
+  # must at least compile.
+  check-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install $env:RUST_STABLE --profile minimal; rustup default $env:RUST_STABLE
+      - run: cargo check --workspace --all-targets --locked
+
+  msrv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install "$RUST_MSRV" --profile minimal && rustup default "$RUST_MSRV"
+      - run: cargo check --workspace --all-targets --locked
+
+  # conduit-opencdc and conduit-protocol (without "grpc") are shared with the
+  # processor SDK, which targets wasm32-wasip1 with no tokio.
+  wasm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          rustup toolchain install "$RUST_STABLE" --profile minimal -t wasm32-wasip1
+          rustup default "$RUST_STABLE"
+      - run: cargo check -p conduit-opencdc --target wasm32-wasip1 --locked
+      - name: No tokio in the wasm graph
+        run: |
+          if cargo tree -p conduit-opencdc --target wasm32-wasip1 -e normal --prefix none | grep -q '^tokio '; then
+            echo "conduit-opencdc must not depend on tokio" >&2; exit 1
+          fi
+
+  # Regenerates the protobuf code from the pinned sources in proto/PINS and
+  # fails on any difference, so the committed code is what the pins produce.
+  proto-drift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install "$RUST_STABLE" --profile minimal && rustup default "$RUST_STABLE"
+      - run: ./proto/fetch.sh
+      - run: cargo run -p codegen --locked
+      - run: git diff --exit-code -- proto crates/conduit-protocol/src/gen
+
+  # Advisories (ratchet: deny.toml's ignore list is the baseline), licences,
+  # bans and sources.
+  deny:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories bans licenses sources
+
+  # The example connectors driven over the real protocol by the Go client
+  # Conduit uses (go-plugin handshake, v3 wire encoding, SIGKILL and resume),
+  # and the Go-written record vectors kept in sync with their generator.
+  wire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install "$RUST_STABLE" --profile minimal && rustup default "$RUST_STABLE"
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: acceptance/wire/go.mod
+          cache-dependency-path: |
+            acceptance/wire/go.sum
+            testdata/vectors/gen/go.sum
+      - run: cargo build --workspace --locked
+      - name: Wire tests
+        working-directory: acceptance/wire
+        run: go test -race -count=1 ./...
+      - name: Record vectors match their generator
+        run: |
+          (cd testdata/vectors/gen && go run . > ../records.txt)
+          git diff --exit-code -- testdata/vectors/records.txt
+
+  # The examples in released Conduit: the minimum supported (v0.21.0) and the
+  # latest (v0.22.0). Conduit is SIGKILLed mid-pipeline and restarted; every
+  # record must arrive and no plugin process may outlive Conduit.
+  conduit-e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        conduit: ["0.21.0", "0.22.0"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install "$RUST_STABLE" --profile minimal && rustup default "$RUST_STABLE"
+      - run: cargo build --workspace --locked
+      - run: ./acceptance/e2e/run.sh "${{ matrix.conduit }}" 2000
