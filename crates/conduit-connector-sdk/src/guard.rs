@@ -33,6 +33,12 @@ pub struct Options {
     /// to zero, to make Stop prompt for a source whose `read` is
     /// cancellation-safe. A Teardown that arrives while Stop is waiting waits
     /// for Stop, so the grace also bounds how long Teardown can be delayed.
+    ///
+    /// At most [`MAX_STOP_READ_GRACE`] (5 minutes). A larger value is refused,
+    /// not clamped: `serve*` exits at start with `plugin.options.invalid`
+    /// (see [`Options::validate`]), because Conduit's Stop has no deadline of
+    /// its own and an unbounded grace with a `read` that never returns would
+    /// make the pipeline impossible to stop.
     /// A `read` that removes data upstream before
     /// returning it (pop-and-forget) loses the records of a cancelled read;
     /// such a source already loses records on any crash and is not supported.
@@ -51,6 +57,43 @@ pub struct Options {
 
 /// The default [`Options::stop_read_grace`].
 pub const DEFAULT_STOP_READ_GRACE: Duration = Duration::from_secs(10);
+
+/// The largest [`Options::stop_read_grace`] the SDK accepts.
+pub const MAX_STOP_READ_GRACE: Duration = Duration::from_secs(5 * 60);
+
+/// `Options` the SDK refuses. The message names the field, the value and the
+/// limit.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "{}: Options::{field} is {value:?}, above the limit of {limit:?}; use a value up to {limit:?}",
+    crate::error::reason::OPTIONS_INVALID
+)]
+pub struct OptionsError {
+    /// The field, for example `stop_read_grace`.
+    pub field: &'static str,
+    /// The value that was passed.
+    pub value: Duration,
+    /// The largest value accepted.
+    pub limit: Duration,
+}
+
+impl Options {
+    /// Checks the options. `serve*` calls it before anything else and exits
+    /// with the error on stderr if it fails.
+    pub fn validate(&self) -> Result<(), OptionsError> {
+        // guard: stop-read-grace-ceiling tests=stop_read_grace_above_the_ceiling_is_refused
+        // Invariant 7: Stop, and the Teardown queued behind it, must end in a
+        // bounded time; Conduit puts no deadline on Stop.
+        if self.stop_read_grace > MAX_STOP_READ_GRACE {
+            return Err(OptionsError {
+                field: "stop_read_grace",
+                value: self.stop_read_grace,
+                limit: MAX_STOP_READ_GRACE,
+            });
+        }
+        Ok(())
+    }
+}
 
 impl Default for Options {
     fn default() -> Self {

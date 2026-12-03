@@ -164,7 +164,10 @@ serve_source_with::<MySource>(spec, Options {
 ```
 
 Raise it for a `read` that blocks for long and is not safe to cancel; lower it
-(down to zero) for a cancellation-safe `read` to make Stop prompt. A `read`
+(down to zero) for a cancellation-safe `read` to make Stop prompt. It may not
+exceed 5 minutes (`MAX_STOP_READ_GRACE`): a larger value makes the plugin exit
+at start with `plugin.options.invalid`, because Conduit puts no deadline on
+Stop and the pipeline could otherwise never stop. A `read`
 that deletes data upstream before returning it loses the records of a
 cancelled read, and loses them on any crash too: don't write one.
 

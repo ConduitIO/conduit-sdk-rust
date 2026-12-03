@@ -7,6 +7,8 @@
 #
 # Revision 2.0.0 is the case set of conduit-connector-sdk v0.16.0
 # (AcceptanceSuiteV2Revision = "2.0.0"; v0.17.0 through v0.18.1 carry 2.0.1).
+# CI (proto-drift job) runs acceptance/check-suite-pin.sh 2.0.0 v0.16.0: it
+# fails if this file says otherwise or the tag does not carry the revision.
 # When the over-the-wire runner exists, CI runs it at this revision and fails
 # if the report's suite_revision differs. Raising it is a decision recorded on
 # a PR, together with the SDK work the new revision requires.

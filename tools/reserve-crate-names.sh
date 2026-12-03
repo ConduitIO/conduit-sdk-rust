@@ -10,6 +10,9 @@
 #   tools/reserve-crate-names.sh            # dry run: package and verify only
 #   tools/reserve-crate-names.sh --publish  # publish the five placeholders
 #
+# Rerunning is safe: names already reserved by this script are skipped, and a
+# name held by any other crate stops the run.
+#
 # Afterwards, on crates.io for each crate: add the ConduitIO GitHub team as an
 # owner (cargo owner --add github:conduitio:<team> <crate>) and configure
 # trusted publishing for ConduitIO/conduit-sdk-rust.
@@ -22,7 +25,36 @@ publish=false
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
+repo="https://github.com/ConduitIO/conduit-sdk-rust"
+
+# Prints "free", "ours" (already reserved by this script: a 0.0.0 with this
+# repository) or "taken" (anything else). crates.io requires a User-Agent.
+status_of() {
+  local body code
+  body="$(curl -sS -A 'conduit-sdk-rust reserve-crate-names' -w '\n%{http_code}' \
+    "https://crates.io/api/v1/crates/$1")"
+  code="${body##*$'\n'}"
+  body="${body%$'\n'*}"
+  case "$code" in
+    404) echo free ;;
+    200) printf '%s' "$body" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+versions = [v["num"] for v in d.get("versions", [])]
+ours = d["crate"].get("repository") == sys.argv[1] and versions == ["0.0.0"]
+print("ours" if ours else "taken")' "$repo" ;;
+    *) echo "crates.io returned HTTP $code for $1" >&2; exit 1 ;;
+  esac
+}
+
 for name in "${crates[@]}"; do
+  # Resume: skip a name this script already reserved; stop on a name someone
+  # else holds, which needs a decision, not a retry.
+  case "$(status_of "$name")" in
+    ours) echo "$name: already reserved (0.0.0, $repo); skipping"; continue ;;
+    taken) echo "$name: taken on crates.io by another crate; stopping" >&2; exit 1 ;;
+    free) ;;
+  esac
   dir="$work/$name"
   mkdir -p "$dir/src"
   cat > "$dir/Cargo.toml" <<TOML

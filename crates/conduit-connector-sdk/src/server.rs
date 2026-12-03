@@ -150,6 +150,13 @@ fn async_stream_drain(
 /// [`NoDestination`](crate::NoDestination) here to set [`Options`].
 pub fn serve<S: Source, D: Destination>(spec: Specification, opts: Options) -> ExitCode {
     crate::log::init();
+    // Refuse bad options before the handshake: the author sees the error
+    // whether the binary is started by hand or by Conduit (which logs the
+    // plugin's stderr and reports the failed launch).
+    if let Err(e) = opts.validate() {
+        eprintln!("conduit-connector-sdk: {e}");
+        return ExitCode::FAILURE;
+    }
     if let Err(code) = check_handshake_env() {
         return code;
     }

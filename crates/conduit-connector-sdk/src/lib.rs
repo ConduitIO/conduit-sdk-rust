@@ -103,7 +103,7 @@ pub use conduit_sdk_macros::Config;
 pub use config::{Config, ConfigMap};
 pub use destination::{Destination, NoDestination};
 pub use error::{BatchError, ConnectorError};
-pub use guard::{DEFAULT_STOP_READ_GRACE, Options};
+pub use guard::{DEFAULT_STOP_READ_GRACE, MAX_STOP_READ_GRACE, Options, OptionsError};
 pub use server::{
     Specification, serve, serve_destination, serve_destination_with, serve_source,
     serve_source_with,
