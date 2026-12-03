@@ -1,0 +1,26 @@
+[package]
+name = "conduit-opencdc"
+description = "OpenCDC records with lossless values for Conduit connectors and processors written in Rust."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish.workspace = true
+keywords = ["conduit", "opencdc", "cdc", "streaming"]
+categories = ["encoding"]
+
+[dependencies]
+# Message types only: this crate must build for wasm32-wasip1 without tokio.
+conduit-protocol = { workspace = true }
+prost-types.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+prost.workspace = true
+proptest.workspace = true
+
+[lints]
+workspace = true
