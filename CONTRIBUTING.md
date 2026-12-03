@@ -74,7 +74,7 @@ change bumps `y` and comes with a migration note; `z` is fixes only. The MSRV
 
 Publishing to crates.io is **not** done from this repository yet. The crate
 names are reserved with 0.0.0 placeholders by a maintainer running
-`tools/reserve-crate-names.sh --publish` with their own crates.io token
+`CRATES_IO_OWNER=<their crates.io login> tools/reserve-crate-names.sh --publish` with their own crates.io token (a rerun skips names ConduitIO already owns and stops on any name someone else owns)
 (crates.io requires a token for a crate's first version); trusted publishing
 from GitHub Actions is configured after that. Every real release needs a
 maintainer's approval.

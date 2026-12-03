@@ -103,6 +103,10 @@ jobs:
       # #1). Moving the pin means editing acceptance/SUITE and these values.
       - name: Acceptance suite pin
         run: ./acceptance/check-suite-pin.sh 2.0.0 v0.16.0
+      # The crates.io reservation script against a fake crates.io: errors,
+      # names owned by someone else, resume. Nothing is published.
+      - name: Reservation script tests
+        run: ./tools/test-reserve-crate-names.sh
 
   # Advisories (ratchet: deny.toml's ignore list is the baseline), licences,
   # bans and sources.

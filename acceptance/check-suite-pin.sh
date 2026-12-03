@@ -14,9 +14,26 @@ want_rev="${1:?expected revision, e.g. 2.0.0}"
 want_tag="${2:?expected conduit-connector-sdk tag, e.g. v0.16.0}"
 file="$(cd "$(dirname "$0")" && pwd)/SUITE"
 
-value() { grep -E "^$1=" "$file" | tail -1 | cut -d= -f2- | tr -d '[:space:]'; }
-rev="$(value revision)"
-tag="$(value conduit-connector-sdk)"
+# value <key>: the value of the one "<key>=<value>" line. A missing line, a
+# reformatted one ("key = value") or a duplicate fails with a reason.
+value() {
+  local lines n
+  lines="$(grep -E "^[[:space:]]*$1[[:space:]]*=" "$file" || true)"
+  n="$(printf '%s' "$lines" | grep -c . || true)"
+  if [ "$n" = 0 ]; then
+    echo "acceptance/SUITE: no '$1=' line" >&2; return 1
+  fi
+  if [ "$n" != 1 ]; then
+    echo "acceptance/SUITE: $n '$1' lines, expected exactly one" >&2; return 1
+  fi
+  if ! printf '%s\n' "$lines" | grep -qE "^$1=[^[:space:]]+\$"; then
+    echo "acceptance/SUITE: '$lines' is not in the form $1=<value> (no spaces)" >&2; return 1
+  fi
+  printf '%s\n' "${lines#*=}"
+}
+[ -f "$file" ] || { echo "acceptance/SUITE is missing" >&2; exit 1; }
+rev="$(value revision)" || exit 1
+tag="$(value conduit-connector-sdk)" || exit 1
 
 fail=0
 if [ "$rev" != "$want_rev" ]; then
