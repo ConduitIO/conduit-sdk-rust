@@ -16,3 +16,9 @@ migration note.
   shutdown, JSON logs on stderr.
 - `#[derive(Config)]` with the Go SDK's validation rules.
 - Example connectors `generator-source` and `file-destination`.
+- `serve_source_with` and `serve_destination_with` to pass `Options`, and
+  `DEFAULT_STOP_READ_GRACE`. `Options::stop_read_grace` (default 10s) is how
+  long Stop waits for a `read` in progress before cancelling it; values above
+  `MAX_STOP_READ_GRACE` (5 minutes) are refused at start with
+  `plugin.options.invalid`.
+- `acceptance/SUITE`: the preview is held to acceptance suite revision 2.0.0.

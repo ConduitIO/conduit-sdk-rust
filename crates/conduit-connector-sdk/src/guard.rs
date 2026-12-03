@@ -19,9 +19,29 @@ pub struct Options {
     /// one Run response.
     pub read_batch_size: usize,
     /// How long Stop waits for a `read` already in progress to return before
-    /// it cancels (drops) that read. Records the cancelled read had fetched
-    /// were never sent; they are read again after a restart from Conduit's
-    /// stored position.
+    /// it cancels (drops) that read. Default: [`DEFAULT_STOP_READ_GRACE`]
+    /// (10 seconds).
+    ///
+    /// A read that returns within the grace has its records sent, and Stop
+    /// reports the last of them. A read still running when the grace ends is
+    /// dropped at its next `.await`: its records were never sent, so neither
+    /// Stop's last position nor any acknowledgment moves past them, and they
+    /// are read again after a restart from Conduit's stored position.
+    ///
+    /// Raise it for a source whose `read` can block longer (a CDC source that
+    /// waits for the next change) and is not safe to cancel. Lower it, down
+    /// to zero, to make Stop prompt for a source whose `read` is
+    /// cancellation-safe. A Teardown that arrives while Stop is waiting waits
+    /// for Stop, so the grace also bounds how long Teardown can be delayed.
+    ///
+    /// At most [`MAX_STOP_READ_GRACE`] (5 minutes). A larger value is refused,
+    /// not clamped: `serve*` exits at start with `plugin.options.invalid`
+    /// (see [`Options::validate`]), because Conduit's Stop has no deadline of
+    /// its own and an unbounded grace with a `read` that never returns would
+    /// make the pipeline impossible to stop.
+    /// A `read` that removes data upstream before
+    /// returning it (pop-and-forget) loses the records of a cancelled read;
+    /// such a source already loses records on any crash and is not supported.
     pub stop_read_grace: Duration,
     /// How long a destination's Stop waits for the last record to be written.
     pub stop_timeout: Duration,
@@ -35,11 +55,51 @@ pub struct Options {
     pub backoff_max: Duration,
 }
 
+/// The default [`Options::stop_read_grace`].
+pub const DEFAULT_STOP_READ_GRACE: Duration = Duration::from_secs(10);
+
+/// The largest [`Options::stop_read_grace`] the SDK accepts.
+pub const MAX_STOP_READ_GRACE: Duration = Duration::from_secs(5 * 60);
+
+/// `Options` the SDK refuses. The message names the field, the value and the
+/// limit.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "{}: Options::{field} is {value:?}, above the limit of {limit:?}; use a value up to {limit:?}",
+    crate::error::reason::OPTIONS_INVALID
+)]
+pub struct OptionsError {
+    /// The field, for example `stop_read_grace`.
+    pub field: &'static str,
+    /// The value that was passed.
+    pub value: Duration,
+    /// The largest value accepted.
+    pub limit: Duration,
+}
+
+impl Options {
+    /// Checks the options. `serve*` calls it before anything else and exits
+    /// with the error on stderr if it fails.
+    pub fn validate(&self) -> Result<(), OptionsError> {
+        // guard: stop-read-grace-ceiling tests=stop_read_grace_above_the_ceiling_is_refused
+        // Invariant 7: Stop, and the Teardown queued behind it, must end in a
+        // bounded time; Conduit puts no deadline on Stop.
+        if self.stop_read_grace > MAX_STOP_READ_GRACE {
+            return Err(OptionsError {
+                field: "stop_read_grace",
+                value: self.stop_read_grace,
+                limit: MAX_STOP_READ_GRACE,
+            });
+        }
+        Ok(())
+    }
+}
+
 impl Default for Options {
     fn default() -> Self {
         Self {
             read_batch_size: 100,
-            stop_read_grace: Duration::from_secs(10),
+            stop_read_grace: DEFAULT_STOP_READ_GRACE,
             stop_timeout: Duration::from_secs(60),
             teardown_timeout: Duration::from_secs(60),
             backoff_min: Duration::from_millis(100),

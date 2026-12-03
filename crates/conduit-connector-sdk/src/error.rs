@@ -44,6 +44,10 @@ pub mod reason {
     pub const RECORD_INVALID: &str = "plugin.record.invalid";
     /// Connector code panicked. The plugin refuses every later call.
     pub const PANIC: &str = "plugin.panic";
+    /// The connector passed `Options` the SDK refuses (for example a
+    /// `stop_read_grace` above [`MAX_STOP_READ_GRACE`](crate::MAX_STOP_READ_GRACE)).
+    /// The plugin exits at start, before the handshake.
+    pub const OPTIONS_INVALID: &str = "plugin.options.invalid";
     /// A call arrived in a state that does not allow it (for example Run
     /// before Open).
     pub const STATE: &str = "plugin.state";

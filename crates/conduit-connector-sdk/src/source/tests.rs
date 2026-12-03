@@ -403,3 +403,154 @@ async fn a_record_without_a_position_ends_the_stream() {
     stop_reading(&mut h.running, &opts).await;
     assert_eq!(h.running.last_sent().as_deref(), Some(&b"1"[..]));
 }
+
+#[test]
+fn the_default_stop_read_grace_is_ten_seconds() {
+    // Documented in the README and on Options::stop_read_grace.
+    assert_eq!(Options::default().stop_read_grace, Duration::from_secs(10));
+    assert_eq!(
+        crate::guard::DEFAULT_STOP_READ_GRACE,
+        Duration::from_secs(10)
+    );
+}
+
+/// The grace is the caller's setting, not a constant: the same slow read is
+/// sent under a long grace and cancelled under a short one.
+#[tokio::test]
+async fn stop_read_grace_is_configurable() {
+    for (grace, sent) in [
+        (Duration::from_secs(2), true),
+        (Duration::from_millis(20), false),
+    ] {
+        let notify = Arc::new(Notify::new());
+        let mut h = start(
+            vec![
+                Step::Records(vec!["1"]),
+                Step::Block(notify.clone(), vec!["2"]),
+            ],
+            TestAcker::default(),
+        );
+        h.opts.stop_read_grace = grace;
+        assert_eq!(h.recv_positions().await, ["1"]);
+        // The read in progress returns after 200ms.
+        let n = notify.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            n.notify_one();
+        });
+        // Conduit keeps taking records while Stop waits.
+        let mut rx = std::mem::replace(&mut h.rx, mpsc::channel(1).1);
+        let taker = tokio::spawn(async move {
+            let mut got = Vec::new();
+            while let Ok(Some(Ok(m))) =
+                tokio::time::timeout(Duration::from_millis(500), rx.recv()).await
+            {
+                got.extend(
+                    m.records
+                        .into_iter()
+                        .map(|r| String::from_utf8(r.position).unwrap()),
+                );
+            }
+            got
+        });
+        let opts = h.opts.clone();
+        stop_reading(&mut h.running, &opts).await;
+        let last = h.running.last_sent();
+        let got = taker.await.unwrap();
+        if sent {
+            assert_eq!(last.as_deref(), Some(&b"2"[..]), "grace {grace:?}");
+            assert_eq!(got, ["2"]);
+        } else {
+            assert_eq!(last.as_deref(), Some(&b"1"[..]), "grace {grace:?}");
+            assert!(got.is_empty(), "a cancelled read sent {got:?}");
+        }
+    }
+}
+
+/// Stop names only records that reached the stream. Conduit takes nothing:
+/// "1" fills the channel and "2" waits for a slot until the grace ends and the
+/// read loop is cancelled. Stop must report "1", never "2". (Written by the
+/// review of #2, which found the guard untested.)
+#[tokio::test]
+async fn stop_never_reports_a_record_blocked_on_a_full_stream() {
+    let mut h = start(
+        vec![Step::Records(vec!["1"]), Step::Records(vec!["2"])],
+        TestAcker::default(),
+    );
+    h.opts.stop_read_grace = Duration::from_millis(50);
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    let opts = h.opts.clone();
+    stop_reading(&mut h.running, &opts).await;
+    assert_eq!(h.running.last_sent().as_deref(), Some(&b"1"[..]));
+    assert_eq!(h.recv_positions().await, ["1"]);
+}
+
+#[test]
+fn stop_read_grace_above_the_ceiling_is_refused() {
+    use crate::guard::MAX_STOP_READ_GRACE;
+    let at = Options {
+        stop_read_grace: MAX_STOP_READ_GRACE,
+        ..Options::default()
+    };
+    assert_eq!(at.validate(), Ok(()));
+    let above = Options {
+        stop_read_grace: MAX_STOP_READ_GRACE + Duration::from_nanos(1),
+        ..Options::default()
+    };
+    let err = above.validate().unwrap_err();
+    assert_eq!(err.field, "stop_read_grace");
+    let msg = err.to_string();
+    assert!(msg.starts_with(reason::OPTIONS_INVALID), "{msg}");
+    assert!(
+        msg.contains("stop_read_grace") && msg.contains("300s"),
+        "{msg}"
+    );
+    let max = Options {
+        stop_read_grace: Duration::MAX,
+        ..Options::default()
+    };
+    assert!(max.validate().is_err());
+}
+
+/// Zero is the documented setting for a cancellation-safe read: it is
+/// accepted, and Stop cancels a read in progress at once without sending
+/// its records or reporting their position.
+#[tokio::test]
+async fn zero_stop_read_grace_cancels_a_read_in_progress_at_once() {
+    let zero = Options {
+        stop_read_grace: Duration::ZERO,
+        ..Options::default()
+    };
+    assert_eq!(zero.validate(), Ok(()));
+
+    let notify = Arc::new(Notify::new());
+    let mut h = start(
+        vec![
+            Step::Records(vec!["1"]),
+            Step::Block(notify.clone(), vec!["2"]),
+        ],
+        TestAcker::default(),
+    );
+    h.opts.stop_read_grace = Duration::ZERO;
+    assert_eq!(h.recv_positions().await, ["1"]);
+    // Let the second read start and block.
+    for _ in 0..500 {
+        if *h.reads.lock().unwrap() >= 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    let opts = h.opts.clone();
+    let started = std::time::Instant::now();
+    stop_reading(&mut h.running, &opts).await;
+    assert!(started.elapsed() < Duration::from_secs(1));
+    // The read is cancelled; releasing it now changes nothing.
+    notify.notify_one();
+    assert_eq!(h.running.last_sent().as_deref(), Some(&b"1"[..]));
+    assert!(
+        tokio::time::timeout(Duration::from_millis(100), h.rx.recv())
+            .await
+            .map_or(true, |m| m.is_none()),
+        "a cancelled read sent records"
+    );
+}

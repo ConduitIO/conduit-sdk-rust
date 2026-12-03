@@ -150,6 +150,13 @@ fn async_stream_drain(
 /// [`NoDestination`](crate::NoDestination) here to set [`Options`].
 pub fn serve<S: Source, D: Destination>(spec: Specification, opts: Options) -> ExitCode {
     crate::log::init();
+    // Refuse bad options before the handshake: the author sees the error
+    // whether the binary is started by hand or by Conduit (which logs the
+    // plugin's stderr and reports the failed launch).
+    if let Err(e) = opts.validate() {
+        eprintln!("conduit-connector-sdk: {e}");
+        return ExitCode::FAILURE;
+    }
     if let Err(code) = check_handshake_env() {
         return code;
     }
@@ -169,14 +176,36 @@ pub fn serve<S: Source, D: Destination>(spec: Specification, opts: Options) -> E
     code
 }
 
-/// Serves a connector that only has a source.
+/// Serves a connector that only has a source, with [`Options::default`].
 pub fn serve_source<S: Source>(spec: Specification) -> ExitCode {
-    serve::<S, crate::destination::NoDestination>(spec, Options::default())
+    serve_source_with::<S>(spec, Options::default())
 }
 
-/// Serves a connector that only has a destination.
+/// Serves a connector that only has a source, with the given options, for
+/// example a longer [`Options::stop_read_grace`]:
+///
+/// ```no_run
+/// # use conduit_connector_sdk::*;
+/// # fn run<S: Source>() -> std::process::ExitCode {
+/// let opts = Options {
+///     stop_read_grace: std::time::Duration::from_secs(30),
+///     ..Options::default()
+/// };
+/// serve_source_with::<S>(Specification::default(), opts)
+/// # }
+/// ```
+pub fn serve_source_with<S: Source>(spec: Specification, opts: Options) -> ExitCode {
+    serve::<S, crate::destination::NoDestination>(spec, opts)
+}
+
+/// Serves a connector that only has a destination, with [`Options::default`].
 pub fn serve_destination<D: Destination>(spec: Specification) -> ExitCode {
-    serve::<crate::source::NoSource, D>(spec, Options::default())
+    serve_destination_with::<D>(spec, Options::default())
+}
+
+/// Serves a connector that only has a destination, with the given options.
+pub fn serve_destination_with<D: Destination>(spec: Specification, opts: Options) -> ExitCode {
+    serve::<crate::source::NoSource, D>(spec, opts)
 }
 
 fn check_handshake_env() -> Result<(), ExitCode> {
