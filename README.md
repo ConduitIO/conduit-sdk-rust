@@ -3,7 +3,8 @@
 Build [Conduit](https://conduit.io) connectors in Rust.
 
 > **Preview.** The API can change between `0.y` releases, and no crate is
-> published to crates.io yet. Connectors only: the processor crate
+> published to crates.io yet. No connector built with this SDK is certified
+> against the acceptance suite v2 yet (see [acceptance/](acceptance)). Connectors only: the processor crate
 > (`conduit-processor-sdk`, WASM on the processor ABI v1) comes in a later
 > release.
 
@@ -138,10 +139,34 @@ Your side of the contract:
 3. **Keep `ack` cheap.** Record the position and commit it upstream
    asynchronously, in order. Conduit throttles the pipeline to your ack rate.
 4. **Return from `read` soon** when nothing is available (an empty `Vec` or
-   `ConnectorError::backoff_retry()`). Stop gives a read in progress 10 seconds,
-   then cancels it.
+   `ConnectorError::backoff_retry()`). Stop gives a read in progress a grace
+   period, 10 seconds by default, then cancels it (see below).
 5. **Never put record data or secrets in error messages**; they reach logs and
    the API.
+
+### Stop and a read in progress
+
+When Conduit stops a source, no new `read` starts. A `read` already running
+gets `Options::stop_read_grace` (default 10 seconds) to return; its records are
+then sent and Stop reports the last one. If it is still running when the grace
+ends, the SDK drops it at its next `.await`. Those records were never sent, so
+no position moves past them and they are read again after the restart, from
+Conduit's stored position. Set the grace with `serve_source_with`:
+
+```rust,ignore
+use std::time::Duration;
+use conduit_connector_sdk::{Options, serve_source_with};
+
+serve_source_with::<MySource>(spec, Options {
+    stop_read_grace: Duration::from_secs(30),
+    ..Options::default()
+})
+```
+
+Raise it for a `read` that blocks for long and is not safe to cancel; lower it
+(down to zero) for a cancellation-safe `read` to make Stop prompt. A `read`
+that deletes data upstream before returning it loses the records of a
+cancelled read, and loses them on any crash too: don't write one.
 
 Errors carry a stable reason (`plugin.config.missing`, `plugin.source.read`,
 ...) in the message and in a `google.rpc.ErrorInfo` detail. The reasons are

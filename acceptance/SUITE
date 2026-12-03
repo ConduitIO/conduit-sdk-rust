@@ -1,0 +1,14 @@
+# Acceptance suite v2 revision this SDK's preview is held to.
+#
+# Decided by DeVaris on 2026-12-03 (ConduitIO/conduit-sdk-rust#1): pin
+# revision 2.0.0 for the preview. Revision 2.0.1 turns source schema
+# extraction on, and the preview emits records without schema metadata;
+# schema extraction is a tracked follow-up, not preview work.
+#
+# Revision 2.0.0 is the case set of conduit-connector-sdk v0.16.0
+# (AcceptanceSuiteV2Revision = "2.0.0"; v0.17.0 through v0.18.1 carry 2.0.1).
+# When the over-the-wire runner exists, CI runs it at this revision and fails
+# if the report's suite_revision differs. Raising it is a decision recorded on
+# a PR, together with the SDK work the new revision requires.
+revision=2.0.0
+conduit-connector-sdk=v0.16.0

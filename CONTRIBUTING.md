@@ -72,10 +72,12 @@ Every crate shares one version. Preview releases are `0.y.z`: a breaking API
 change bumps `y` and comes with a migration note; `z` is fixes only. The MSRV
 (latest stable minus two) is raised only in a `y` release.
 
-Publishing to crates.io is **not** done from this repository yet and needs a
-maintainer's approval first: reserving the crate names, the first publish
-(which crates.io requires to use an API token), and switching to trusted
-publishing from GitHub Actions afterwards.
+Publishing to crates.io is **not** done from this repository yet. The crate
+names are reserved with 0.0.0 placeholders by a maintainer running
+`tools/reserve-crate-names.sh --publish` with their own crates.io token
+(crates.io requires a token for a crate's first version); trusted publishing
+from GitHub Actions is configured after that. Every real release needs a
+maintainer's approval.
 
 ## Commit style
 

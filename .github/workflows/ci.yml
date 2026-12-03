@@ -68,7 +68,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install "$RUST_MSRV" --profile minimal && rustup default "$RUST_MSRV"
-      - run: cargo check --workspace --all-targets --locked
+      # Tests, not only check: a run-time difference on the MSRV must show.
+      - run: cargo test --workspace --locked
 
   # conduit-opencdc and conduit-protocol (without "grpc") are shared with the
   # processor SDK, which targets wasm32-wasip1 with no tokio.

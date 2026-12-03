@@ -53,10 +53,13 @@ Checked against `conduit-connector-sdk` v0.18.1 (suite revision 2.0.1):
 7. **No kitchen-sink connector** here yet (config-driven failure injection:
    fail at record k, block for T, slow acks, position format). It is the next
    PR in this repository and needs nothing from the seam.
-8. **Schema extraction.** Revision 2.0.1 turns source schema extraction on.
-   The preview emits records without schema metadata. Whether that fails a
-   case decides between adding extraction to the SDK and pinning revision
-   2.0.0 (design, decision 6).
+8. **Revision.** Decided: the preview is held to suite revision **2.0.0**
+   ([`SUITE`](SUITE); `conduit-connector-sdk` v0.16.0), because revision 2.0.1
+   turns source schema extraction on and the preview emits no schema metadata.
+   Schema extraction is a follow-up. The seam (items 1–6) lands in a newer
+   `conduit-connector-sdk`, so the runner must be able to run the 2.0.0 case
+   set (or the seam is backported to a v0.16.x release); that is part of the
+   seam PR.
 
 Items 1–6 are the Phase 1 seam in `ConduitIO/conduit-connector-sdk` (Tier 2).
 When it ships, the `wire` job gains a step that runs the runner against both

@@ -19,9 +19,21 @@ pub struct Options {
     /// one Run response.
     pub read_batch_size: usize,
     /// How long Stop waits for a `read` already in progress to return before
-    /// it cancels (drops) that read. Records the cancelled read had fetched
-    /// were never sent; they are read again after a restart from Conduit's
-    /// stored position.
+    /// it cancels (drops) that read. Default: [`DEFAULT_STOP_READ_GRACE`]
+    /// (10 seconds).
+    ///
+    /// A read that returns within the grace has its records sent, and Stop
+    /// reports the last of them. A read still running when the grace ends is
+    /// dropped at its next `.await`: its records were never sent, so neither
+    /// Stop's last position nor any acknowledgment moves past them, and they
+    /// are read again after a restart from Conduit's stored position.
+    ///
+    /// Raise it for a source whose `read` can block longer (a CDC source that
+    /// waits for the next change) and is not safe to cancel. Lower it, down
+    /// to zero, to make Stop prompt for a source whose `read` is
+    /// cancellation-safe. A `read` that removes data upstream before
+    /// returning it (pop-and-forget) loses the records of a cancelled read;
+    /// such a source already loses records on any crash and is not supported.
     pub stop_read_grace: Duration,
     /// How long a destination's Stop waits for the last record to be written.
     pub stop_timeout: Duration,
@@ -35,11 +47,14 @@ pub struct Options {
     pub backoff_max: Duration,
 }
 
+/// The default [`Options::stop_read_grace`].
+pub const DEFAULT_STOP_READ_GRACE: Duration = Duration::from_secs(10);
+
 impl Default for Options {
     fn default() -> Self {
         Self {
             read_batch_size: 100,
-            stop_read_grace: Duration::from_secs(10),
+            stop_read_grace: DEFAULT_STOP_READ_GRACE,
             stop_timeout: Duration::from_secs(60),
             teardown_timeout: Duration::from_secs(60),
             backoff_min: Duration::from_millis(100),

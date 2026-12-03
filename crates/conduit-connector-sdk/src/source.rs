@@ -108,7 +108,9 @@ pub trait SourceReader: Sized + Send + 'static {
     /// Return an empty `Vec` or [`ConnectorError::backoff_retry`] when nothing
     /// is available; the SDK waits (100ms, doubling up to 5s) and calls again.
     /// Prefer returning soon over blocking for long: Stop waits for a read in
-    /// progress only for [`Options::stop_read_grace`] and then cancels it.
+    /// progress only for [`Options::stop_read_grace`] (10 seconds by default;
+    /// set it with [`serve_source_with`](crate::serve_source_with)) and then
+    /// cancels it.
     ///
     /// Any other error ends the Run stream with `plugin.source.read` after the
     /// records already sent; Conduit restarts the pipeline from its stored

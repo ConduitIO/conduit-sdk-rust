@@ -403,3 +403,66 @@ async fn a_record_without_a_position_ends_the_stream() {
     stop_reading(&mut h.running, &opts).await;
     assert_eq!(h.running.last_sent().as_deref(), Some(&b"1"[..]));
 }
+
+#[test]
+fn the_default_stop_read_grace_is_ten_seconds() {
+    // Documented in the README and on Options::stop_read_grace.
+    assert_eq!(Options::default().stop_read_grace, Duration::from_secs(10));
+    assert_eq!(
+        crate::guard::DEFAULT_STOP_READ_GRACE,
+        Duration::from_secs(10)
+    );
+}
+
+/// The grace is the caller's setting, not a constant: the same slow read is
+/// sent under a long grace and cancelled under a short one.
+#[tokio::test]
+async fn stop_read_grace_is_configurable() {
+    for (grace, sent) in [
+        (Duration::from_secs(2), true),
+        (Duration::from_millis(20), false),
+    ] {
+        let notify = Arc::new(Notify::new());
+        let mut h = start(
+            vec![
+                Step::Records(vec!["1"]),
+                Step::Block(notify.clone(), vec!["2"]),
+            ],
+            TestAcker::default(),
+        );
+        h.opts.stop_read_grace = grace;
+        assert_eq!(h.recv_positions().await, ["1"]);
+        // The read in progress returns after 200ms.
+        let n = notify.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            n.notify_one();
+        });
+        // Conduit keeps taking records while Stop waits.
+        let mut rx = std::mem::replace(&mut h.rx, mpsc::channel(1).1);
+        let taker = tokio::spawn(async move {
+            let mut got = Vec::new();
+            while let Ok(Some(Ok(m))) =
+                tokio::time::timeout(Duration::from_millis(500), rx.recv()).await
+            {
+                got.extend(
+                    m.records
+                        .into_iter()
+                        .map(|r| String::from_utf8(r.position).unwrap()),
+                );
+            }
+            got
+        });
+        let opts = h.opts.clone();
+        stop_reading(&mut h.running, &opts).await;
+        let last = h.running.last_sent();
+        let got = taker.await.unwrap();
+        if sent {
+            assert_eq!(last.as_deref(), Some(&b"2"[..]), "grace {grace:?}");
+            assert_eq!(got, ["2"]);
+        } else {
+            assert_eq!(last.as_deref(), Some(&b"1"[..]), "grace {grace:?}");
+            assert!(got.is_empty(), "a cancelled read sent {got:?}");
+        }
+    }
+}
