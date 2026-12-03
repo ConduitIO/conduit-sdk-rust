@@ -403,6 +403,8 @@ async fn watch_signals(shutdown: CancellationToken) {
     }
     #[cfg(not(unix))]
     {
+        // No SIGTERM here: Conduit stops a plugin with GRPCController.Shutdown.
+        drop(shutdown);
         loop {
             if tokio::signal::ctrl_c().await.is_err() {
                 return;
