@@ -31,7 +31,9 @@ pub struct Options {
     /// Raise it for a source whose `read` can block longer (a CDC source that
     /// waits for the next change) and is not safe to cancel. Lower it, down
     /// to zero, to make Stop prompt for a source whose `read` is
-    /// cancellation-safe. A `read` that removes data upstream before
+    /// cancellation-safe. A Teardown that arrives while Stop is waiting waits
+    /// for Stop, so the grace also bounds how long Teardown can be delayed.
+    /// A `read` that removes data upstream before
     /// returning it (pop-and-forget) loses the records of a cancelled read;
     /// such a source already loses records on any crash and is not supported.
     pub stop_read_grace: Duration,

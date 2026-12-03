@@ -466,3 +466,21 @@ async fn stop_read_grace_is_configurable() {
         }
     }
 }
+
+/// Stop names only records that reached the stream. Conduit takes nothing:
+/// "1" fills the channel and "2" waits for a slot until the grace ends and the
+/// read loop is cancelled. Stop must report "1", never "2". (Written by the
+/// review of #2, which found the guard untested.)
+#[tokio::test]
+async fn stop_never_reports_a_record_blocked_on_a_full_stream() {
+    let mut h = start(
+        vec![Step::Records(vec!["1"]), Step::Records(vec!["2"])],
+        TestAcker::default(),
+    );
+    h.opts.stop_read_grace = Duration::from_millis(50);
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    let opts = h.opts.clone();
+    stop_reading(&mut h.running, &opts).await;
+    assert_eq!(h.running.last_sent().as_deref(), Some(&b"1"[..]));
+    assert_eq!(h.recv_positions().await, ["1"]);
+}

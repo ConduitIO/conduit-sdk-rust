@@ -624,6 +624,11 @@ async fn read_loop<R: SourceReader>(
         // reach Conduit, so its acknowledgment always finds it.
         sent.push(positions);
         permit.send(Ok(msg));
+        // guard: source-last-sent-after-send tests=stop_never_reports_a_record_blocked_on_a_full_stream
+        // Invariant 3: Stop reports this as the last record sent, so it is
+        // set only after the records are on the stream. Set earlier, a read
+        // waiting behind a full stream and then cancelled would make Stop name
+        // a position Conduit never receives.
         *last_sent
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = last;
